@@ -36,8 +36,7 @@ final class ExchangeRateService {
                     completion(.failure(NSError(domain: "ParseError", code: 0)))
                     return
                 }
-                let rate = ExchangeRate(buy: bid, sell: ask, variation: pct)
-                completion(.success(rate))
+                completion(.success(ExchangeRate(buy: bid, sell: ask, variation: pct)))
             } catch {
                 completion(.failure(error))
             }
@@ -51,12 +50,11 @@ final class ExchangeRateService {
 final class DolarMenuBarApp: NSObject, NSApplicationDelegate {
     private var statusItem: NSStatusItem!
     private var timer: Timer?
-    private let refreshInterval: TimeInterval = 300 // 5 minutes
+    private let refreshInterval: TimeInterval = 300
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-        statusItem.button?.title = "USD ..."
-
+        statusItem.button?.title = "$ ..."
         buildMenu()
         fetchRate()
         startTimer()
@@ -64,17 +62,9 @@ final class DolarMenuBarApp: NSObject, NSApplicationDelegate {
 
     private func buildMenu() {
         let menu = NSMenu()
-
-        let refreshItem = NSMenuItem(title: "Atualizar agora", action: #selector(refreshClicked), keyEquivalent: "r")
-        refreshItem.target = self
-        menu.addItem(refreshItem)
-
+        addMenuItem(to: menu, title: "Refresh", action: #selector(refreshClicked), key: "r")
         menu.addItem(NSMenuItem.separator())
-
-        let quitItem = NSMenuItem(title: "Sair", action: #selector(quitClicked), keyEquivalent: "q")
-        quitItem.target = self
-        menu.addItem(quitItem)
-
+        addMenuItem(to: menu, title: "Quit", action: #selector(quitClicked), key: "q")
         statusItem.menu = menu
     }
 
@@ -88,55 +78,36 @@ final class DolarMenuBarApp: NSObject, NSApplicationDelegate {
         ExchangeRateService.shared.fetchUSDtoBRL { [weak self] result in
             DispatchQueue.main.async {
                 switch result {
-                case .success(let rate):
-                    self?.updateDisplay(rate: rate)
-                case .failure:
-                    self?.statusItem.button?.title = "USD ⚠️"
+                case .success(let rate): self?.updateDisplay(rate: rate)
+                case .failure: self?.statusItem.button?.title = "$ --"
                 }
             }
         }
     }
 
     private func updateDisplay(rate: ExchangeRate) {
-        let arrow: String
-        if rate.variation > 0 {
-            arrow = "▲"
-        } else if rate.variation < 0 {
-            arrow = "▼"
-        } else {
-            arrow = "="
-        }
+        let arrow = rate.variation > 0 ? "▲" : rate.variation < 0 ? "▼" : "="
+        statusItem.button?.title = String(format: "$%.2f %@", rate.buy, arrow)
 
-        let formatted = String(format: "US$ %.2f %@ %.1f%%", rate.buy, arrow, abs(rate.variation))
-        statusItem.button?.title = formatted
-
-        // Update menu with details
         let menu = NSMenu()
-
-        let buyItem = NSMenuItem(title: String(format: "Compra: R$ %.4f", rate.buy), action: nil, keyEquivalent: "")
-        let sellItem = NSMenuItem(title: String(format: "Venda:  R$ %.4f", rate.sell), action: nil, keyEquivalent: "")
-        let varItem = NSMenuItem(title: String(format: "Variacao: %@%.2f%%", rate.variation >= 0 ? "+" : "", rate.variation), action: nil, keyEquivalent: "")
-
-        menu.addItem(buyItem)
-        menu.addItem(sellItem)
-        menu.addItem(varItem)
+        menu.addItem(NSMenuItem(title: String(format: "Buy:  R$ %.4f", rate.buy), action: nil, keyEquivalent: ""))
+        menu.addItem(NSMenuItem(title: String(format: "Sell: R$ %.4f", rate.sell), action: nil, keyEquivalent: ""))
+        menu.addItem(NSMenuItem(title: String(format: "Change: %@%.2f%%", rate.variation >= 0 ? "+" : "", rate.variation), action: nil, keyEquivalent: ""))
         menu.addItem(NSMenuItem.separator())
-
-        let refreshItem = NSMenuItem(title: "Atualizar agora", action: #selector(refreshClicked), keyEquivalent: "r")
-        refreshItem.target = self
-        menu.addItem(refreshItem)
-
+        addMenuItem(to: menu, title: "Refresh", action: #selector(refreshClicked), key: "r")
         menu.addItem(NSMenuItem.separator())
-
-        let quitItem = NSMenuItem(title: "Sair", action: #selector(quitClicked), keyEquivalent: "q")
-        quitItem.target = self
-        menu.addItem(quitItem)
-
+        addMenuItem(to: menu, title: "Quit", action: #selector(quitClicked), key: "q")
         statusItem.menu = menu
     }
 
+    private func addMenuItem(to menu: NSMenu, title: String, action: Selector, key: String) {
+        let item = NSMenuItem(title: title, action: action, keyEquivalent: key)
+        item.target = self
+        menu.addItem(item)
+    }
+
     @objc private func refreshClicked() {
-        statusItem.button?.title = "USD ..."
+        statusItem.button?.title = "$ ..."
         fetchRate()
     }
 
@@ -148,7 +119,7 @@ final class DolarMenuBarApp: NSObject, NSApplicationDelegate {
 // MARK: - Entry Point
 
 let app = NSApplication.shared
-app.setActivationPolicy(.accessory) // Hide from dock
+app.setActivationPolicy(.accessory)
 let delegate = DolarMenuBarApp()
 app.delegate = delegate
 app.run()
